@@ -53,6 +53,15 @@ try {
     Check ((Split-Path (Get-Item (Join-Path $mavenDir 'current')).Target -Leaf) -eq '3.9.9') 'current is not accepted as a version'
     sdk uninstall maven 1.2.3 6>&1 | Out-Null
     Check ($LASTEXITCODE -eq 1) 'uninstalling a missing version exits 1'
+    Remove-Item -LiteralPath (Join-Path $env:SDKMAN_DIR 'var/candidates')
+    $savedApi = $env:SDKMAN_CANDIDATES_API
+    $env:SDKMAN_CANDIDATES_API = 'http://127.0.0.1:9'
+    Import-Module (Join-Path $PSScriptRoot '../src/javaman/javaman.psd1') -Force
+    sdk use maven 3.9.8
+    Check ($LASTEXITCODE -eq 0 -and $env:MAVEN_HOME -eq (Join-Path $mavenDir '3.9.8')) 'sdk use works with no network and no candidate cache'
+    $env:SDKMAN_CANDIDATES_API = $savedApi
+    Import-Module (Join-Path $PSScriptRoot '../src/javaman/javaman.psd1') -Force
+    sdk use maven 3.9.9
     sdk uninstall maven .. 6>&1 | Out-Null
     Check ($LASTEXITCODE -eq 1 -and (Test-Path (Join-Path $mavenDir '3.9.8'))) 'uninstall refuses .. and keeps the candidates folder'
 

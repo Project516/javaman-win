@@ -66,6 +66,8 @@ function Update-Candidates {
 
 function Assert-Candidate([string]$Candidate) {
     if (-not $Candidate) { throw 'No candidate provided.' }
+    # An installed candidate is valid without the candidate list, so local commands work offline.
+    if (Test-Path -LiteralPath (Get-CandidateDir $Candidate) -PathType Container) { return }
     if ((Get-Candidates) -cnotcontains $Candidate) { throw "$Candidate is not a valid candidate." }
 }
 
