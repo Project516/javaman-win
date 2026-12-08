@@ -24,6 +24,8 @@ foreach ($file in $files) {
     else {
         & curl.exe --fail --silent --location --output $dest "https://raw.githubusercontent.com/Project516/javaman-win/master/$($file.Replace('\', '/'))"
         if ($LASTEXITCODE -ne 0) { throw "Download of $file failed." }
+        # Git stores sdk.cmd with LF endings; cmd.exe expects CRLF.
+        if ($file -like '*.cmd') { [IO.File]::WriteAllText($dest, ([IO.File]::ReadAllText($dest) -replace '\r?\n', "`r`n")) }
     }
 }
 $config = Join-Path $sdkmanDir 'etc\config'
