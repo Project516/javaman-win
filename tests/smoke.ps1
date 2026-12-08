@@ -53,6 +53,8 @@ try {
     Check ((Split-Path (Get-Item (Join-Path $mavenDir 'current')).Target -Leaf) -eq '3.9.9') 'current is not accepted as a version'
     sdk uninstall maven 1.2.3 6>&1 | Out-Null
     Check ($LASTEXITCODE -eq 1) 'uninstalling a missing version exits 1'
+    sdk uninstall maven .. 6>&1 | Out-Null
+    Check ($LASTEXITCODE -eq 1 -and (Test-Path (Join-Path $mavenDir '3.9.8'))) 'uninstall refuses .. and keeps the candidates folder'
 
     $local = Join-Path $env:SDKMAN_DIR 'local-maven'
     Copy-Item -Recurse (Join-Path $mavenDir '3.9.8') $local

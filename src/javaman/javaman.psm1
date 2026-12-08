@@ -71,6 +71,8 @@ function Assert-Candidate([string]$Candidate) {
 
 function Assert-Version([string]$Version) {
     if (-not $Version) { throw 'No candidate version provided.' }
+    # A version is a folder name under candidates; '..' would point at the candidates folder itself.
+    if ($Version -in '.', '..', 'current' -or $Version -match '[\\/:]') { throw "$Version is not a valid version." }
 }
 
 function Get-CandidateDir([string]$Candidate) { Join-Path $script:CandidatesDir $Candidate }
@@ -151,11 +153,12 @@ function Register-Default([string]$Candidate) {
     [Environment]::SetEnvironmentVariable((Get-HomeVar $Candidate), (Get-VersionDir $Candidate 'current'), 'User')
 
     # Windows puts the system PATH before the user PATH, so a system-wide install of the same tool wins in new terminals.
-    # The candidate's own command first (java.exe), so the warning names the one users type.
-    $names = @(Get-ChildItem -LiteralPath $bin -File -Force | Where-Object { $_.Extension -in '.exe', '.cmd', '.bat' } |
-        Sort-Object { $_.BaseName -ne $Candidate }, Name | ForEach-Object { $_.Name })
+    # Check only the command users type: a JDK also has klist.exe, which Windows ships in System32.
+    $commands = @{ maven = 'mvn'; leiningen = 'lein'; springboot = 'spring' }
+    $command = if ($commands.ContainsKey($Candidate)) { $commands[$Candidate] } else { $Candidate }
+    $names = @('.exe', '.cmd', '.bat' | ForEach-Object { "$command$_" } | Where-Object { Test-Path -LiteralPath (Join-Path $bin $_) })
     foreach ($dir in [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') {
-        if (-not $dir) { continue }
+        if (-not $dir -or $names.Count -eq 0) { continue }
         $clash = $names | Where-Object { Test-Path -LiteralPath (Join-Path $dir $_) } | Select-Object -First 1
         if ($clash) {
             Write-Yellow "Warning: $dir is on the system PATH and has $clash, so new terminals run that one instead of $Candidate from SDKMAN. Remove it from the system PATH (needs admin) to fix this. $(Get-HomeVar $Candidate) still points at SDKMAN."
@@ -197,6 +200,7 @@ function Read-YesNo([string]$Prompt) {
 
 function Resolve-Version([string]$Candidate, [string]$Version) {
     if (-not $Version) { $Version = Invoke-Api "candidates/default/$Candidate" }
+    Assert-Version $Version
     if ((Invoke-Api "candidates/validate/$Candidate/$Version/$script:Platform") -eq 'valid') { return $Version }
     if (Test-Installed $Candidate $Version) { return $Version }
     throw "$Candidate $Version is not available for $script:Platform. Run 'sdk list $Candidate' to see available versions."
@@ -294,18 +298,17 @@ function Invoke-Uninstall([string]$Candidate, [string]$Version) {
     Assert-Candidate $Candidate
     Assert-Version $Version
     $dir = Get-VersionDir $Candidate $Version
-    $isLink = $Version -ne 'current' -and (Test-Link $dir)
+    $isLink = Test-Link $dir
     if (-not $isLink -and -not (Test-Installed $Candidate $Version)) { throw "$Candidate $Version is not installed." }
 
     $current = Get-VersionDir $Candidate 'current'
+    $trash = Join-Path (Join-Path $script:Root 'tmp') ("uninstall-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path (Split-Path $trash) | Out-Null
     $wasDefault = (Get-DefaultVersion $Candidate) -eq $Version
     if ($wasDefault) { Remove-Link $current }
 
     # Moving the folder fails while a running program holds files in it, so check that before changing anything else.
-    $trash = $null
     if (-not $isLink) {
-        $trash = Join-Path (Join-Path $script:Root 'tmp') ("uninstall-" + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Force -Path (Split-Path $trash) | Out-Null
         try { Move-Item -LiteralPath $dir -Destination $trash }
         catch {
             if ($wasDefault) { New-DirLink $current $dir }
