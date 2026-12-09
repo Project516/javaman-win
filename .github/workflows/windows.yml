@@ -1,0 +1,50 @@
+name: windows
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shells:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: smoke on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/smoke.ps1
+      - name: smoke on PowerShell 7
+        shell: pwsh
+        run: ./tests/smoke.ps1
+      - name: install through iex
+        shell: powershell
+        run: ./tests/ci/install.ps1
+      - shell: pwsh
+        run: ./tests/ci/new-terminal.ps1
+      - name: cmd installs
+        shell: cmd
+        run: call tests\ci\cmd-install.cmd
+      - shell: pwsh
+        run: ./tests/ci/new-terminal.ps1
+      - name: cmd switches versions
+        shell: cmd
+        run: call tests\ci\cmd-switch.cmd
+      - name: Git Bash
+        shell: bash
+        run: bash tests/ci/git-bash.sh
+      - name: MSYS2 with minimal PATH
+        shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail {0}
+        env:
+          MSYSTEM: UCRT64
+          CHERE_INVOKING: 1
+        run: bash tests/ci/msys2.sh
+      - name: selfupdate
+        shell: pwsh
+        run: ./tests/ci/selfupdate.ps1
+      - name: PowerShell session and uninstall
+        shell: pwsh
+        run: ./tests/ci/session.ps1

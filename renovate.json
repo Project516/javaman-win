@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "semanticCommits": "enabled",
+  "minimumReleaseAge": "1 day",
+  "schedule": ["before 6am on monday"],
+  "packageRules": [
+    {
+      "description": "Action updates merge themselves once the Windows CI passes; majors wait for review",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "automerge": true
+    }
+  ]
+}

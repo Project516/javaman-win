@@ -26,6 +26,7 @@ javaman-win is a native Windows port of SDKMAN. It is a PowerShell module that t
 ## Verifying
 
 - `pwsh -File tests/smoke.ps1` runs install, use, default, env, auto env, offline mode and uninstall against the live API in a temp `SDKMAN_DIR`. On Linux, put `bsdtar` on `PATH` as `tar` first, because GNU tar cannot read zip files.
+- CI (`.github/workflows/windows.yml`, step scripts in `tests/ci/`) runs the smoke test in both PowerShell editions, then installs and drives `sdk` from cmd, Git Bash, MSYS2 and PowerShell on a Windows runner.
 - Registry, junction and shim behavior can only be checked on Windows. Run the smoke test there in both `powershell` and `pwsh`, run `sdk` once from cmd and Git Bash, and run `sdk selfupdate` with `JAVAMAN_SOURCE` pointing at the clone. `bin/sdkman-init.sh` also runs in bash on Linux, where it skips `cygpath`.
 - `tools/upstream-check.sh` lists upstream CLI commits since `UPSTREAM` and any Windows post-install hook that does more than extract an archive. Review the output, port what matters, then update `UPSTREAM`.
 
