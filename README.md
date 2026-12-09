@@ -76,3 +76,7 @@ source "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh"
 1. Delete `%USERPROFILE%\.sdkman`.
 2. Remove the `sdkman-init` line from `Documents\WindowsPowerShell\profile.ps1`, `Documents\PowerShell\profile.ps1` and `%USERPROFILE%\.bashrc`.
 3. In "Edit environment variables for your account", remove the `.sdkman` entries from `Path`, and remove `SDKMAN_DIR` and each `*_HOME` variable that points into `.sdkman`.
+
+## License
+
+[AGPL-3.0](LICENSE). javaman-win talks to the SDKMAN API but contains no SDKMAN code. SDKMAN is a separate project under the Apache License 2.0.
