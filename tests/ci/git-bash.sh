@@ -18,7 +18,9 @@ sdk use maven 3.9.8
 mvn -v | grep 'Apache Maven 3.9.8'
 # A version that is not installed yet, so sdk env install has to download it.
 printf 'maven=3.9.7\n' >/tmp/proj/.sdkmanrc
-cd /tmp/proj && sdk env install | grep 'Using maven version 3.9.7 in this shell'
+# Not in a pipe: a pipe would run the shell function in a subshell and drop its PATH change.
+cd /tmp/proj && sdk env install >/tmp/env-install.log
+grep 'Using maven version 3.9.7 in this shell' /tmp/env-install.log
 test -f "$SDKMAN_DIR/candidates/maven/3.9.7/bin/mvn.cmd"
 mvn -v | grep 'Apache Maven 3.9.7'
 # None of that may move the global default.
