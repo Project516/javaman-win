@@ -1,0 +1,117 @@
+name: windows
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shells:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: smoke on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/smoke.ps1
+      - name: smoke on PowerShell 7
+        shell: pwsh
+        run: ./tests/smoke.ps1
+      - name: install through iex from this checkout
+        shell: powershell
+        run: |
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          New-Item -ItemType Directory -Force "$docs\WindowsPowerShell" | Out-Null
+          '# existing utf-16 profile' | Out-File "$docs\WindowsPowerShell\profile.ps1"
+          $env:JAVAMAN_SOURCE = 'file:///' + ($PWD.Path -replace '\\', '/')
+          $ErrorActionPreference = 'Continue'
+          Get-Content ./install.ps1 -Raw | Invoke-Expression
+          if ($ErrorActionPreference -ne 'Continue') { throw "installer leaked ErrorActionPreference=$ErrorActionPreference" }
+          if (Get-Variable files -ErrorAction SilentlyContinue) { throw 'installer leaked $files' }
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in "$docs\WindowsPowerShell\profile.ps1", "$docs\PowerShell\profile.ps1", "$HOME\.bashrc") {
+            if ((Get-Content $f -Raw) -notlike '*sdkman-init*') { throw "no hook in $f" }
+          }
+          if ((Get-Content "$docs\WindowsPowerShell\profile.ps1" -Raw) -notlike '*existing utf-16 profile*') { throw 'existing profile text lost' }
+          Set-Content "$HOME\.sdkman\etc\config" 'sdkman_auto_answer=true'
+      - shell: pwsh
+        run: ./tests/new-terminal.ps1
+      - name: cmd installs
+        shell: cmd
+        run: |
+          call sdk version || exit /b 1
+          if defined SDKMAN_SHIM exit /b 1
+          call sdk install java 21.0.5-tem > java.log 2>&1
+          type java.log
+          findstr /c:"Done installing" java.log || exit /b 1
+          call sdk install maven 3.9.9 || exit /b 1
+          call sdk install maven 3.9.8 || exit /b 1
+          call sdk install maven 1.0.bogus && exit /b 1
+          call sdk uninstall maven .. && exit /b 1
+          if not exist "%SDKMAN_DIR%\candidates\maven\3.9.9" exit /b 1
+          exit /b 0
+      - shell: pwsh
+        run: ./tests/new-terminal.ps1
+      - name: cmd sees defaults and switches in the same window
+        shell: cmd
+        run: |
+          "%JAVA_HOME%\bin\java" -version || exit /b 1
+          call mvn -v | findstr /c:"Apache Maven 3.9.8" || exit /b 1
+          call sdk default maven 3.9.9 || exit /b 1
+          call mvn -v | findstr /c:"Apache Maven 3.9.9" || exit /b 1
+          call sdk use maven 3.9.8 || exit /b 1
+          call mvn -v | findstr /c:"Apache Maven 3.9.8" || exit /b 1
+          call sdk default maven 3.9.9 || exit /b 1
+          set JAVAMAN_SOURCE=file:///%CD:\=/%
+          call sdk selfupdate | findstr /c:"No update available" || exit /b 1
+      - name: Git Bash
+        shell: bash
+        run: |
+          set -e
+          "$JAVA_HOME/bin/java" -version
+          sdk install maven 3.9.6
+          test -f "$SDKMAN_DIR/candidates/maven/3.9.6/bin/mvn.cmd"
+          if sdk home maven 3.10; then exit 1; fi
+          sdk default maven 3.9.9
+          mvn -v | grep 'Apache Maven 3.9.9'
+          echo 'sdkman_auto_env=true' >> "$(cygpath "$SDKMAN_DIR")/etc/config"
+          source "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh"
+          mkdir -p /tmp/proj && printf 'maven=3.9.8\n' > /tmp/proj/.sdkmanrc
+          cd /tmp/proj && sdkman_auto_env
+          mvn -v | grep 'Apache Maven 3.9.8'
+          cd / && sdkman_auto_env
+          mvn -v | grep 'Apache Maven 3.9.9'
+          sdk use maven 3.9.8
+          mvn -v | grep 'Apache Maven 3.9.8'
+          cd /tmp/proj && sdk env install | grep 'Using maven version 3.9.8 in this shell'
+          powershell -NoProfile -c "(Get-Item \"\$env:SDKMAN_DIR\\candidates\\maven\\current\").Target" | grep '3\.9\.9'
+      - name: MSYS2 with minimal PATH
+        shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail {0}
+        env:
+          MSYSTEM: UCRT64
+          CHERE_INVOKING: 1
+        run: |
+          source "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh"
+          java -version
+          mvn -v | grep 'Apache Maven 3.9.9'
+          sdk use maven 3.9.8
+          mvn -v | grep 'Apache Maven 3.9.8'
+      - name: selfupdate picks up a changed file
+        shell: pwsh
+        run: |
+          $env:JAVAMAN_SOURCE = 'file:///' + ($PWD.Path -replace '\\', '/')
+          Add-Content src\javaman\javaman.psm1 '# selfupdate test'
+          $out = sdk selfupdate 6>&1 | Out-String; $out
+          if ($out -notmatch 'Updated: src\\javaman\\javaman.psm1') { throw 'expected an update' }
+      - name: PowerShell session use and uninstall of the default
+        shell: pwsh
+        run: |
+          sdk use maven 3.9.8
+          if (-not ((mvn -v | Out-String) -match 'Apache Maven 3.9.8')) { throw 'mvn did not switch' }
+          sdk uninstall maven 3.9.9
+          if (Test-Path "$env:SDKMAN_DIR\candidates\maven\current") { throw 'current link left behind' }
+          if ([Environment]::GetEnvironmentVariable('MAVEN_HOME', 'User')) { throw 'MAVEN_HOME still set' }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -like '*maven*') { throw 'maven left in user PATH' }
