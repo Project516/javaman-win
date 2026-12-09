@@ -56,24 +56,26 @@ param([switch]$Update)
     # Also broadcasts WM_SETTINGCHANGE so new terminals see the PATH change.
     [Environment]::SetEnvironmentVariable('SDKMAN_DIR', $sdkmanDir, 'User')
 
-    # Profiles load the init scripts, which add auto env to PowerShell and `sdk use` and auto env to Git Bash.
-    $docs = [Environment]::GetFolderPath('MyDocuments')
-    $psLine = 'if (Test-Path "$env:SDKMAN_DIR\bin\sdkman-init.ps1") { . "$env:SDKMAN_DIR\bin\sdkman-init.ps1" }'
-    $hooks = @(@{ File = Join-Path $HOME '.bashrc'; Line = '[ -n "$SDKMAN_DIR" ] && [ -f "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh" ] && source "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh"' })
-    # A profile that the execution policy blocks prints an error in every new window, so skip those editions.
-    foreach ($edition in @(@{ Exe = 'powershell.exe'; Dir = 'WindowsPowerShell' }, @{ Exe = 'pwsh.exe'; Dir = 'PowerShell' })) {
-        if (-not (Get-Command $edition.Exe -ErrorAction SilentlyContinue)) { continue }
-        $policy = (& $edition.Exe -NoLogo -NoProfile -Command Get-ExecutionPolicy | Out-String).Trim()
-        if ($policy -in 'Restricted', 'AllSigned') { continue }
-        $hooks += @{ File = Join-Path $docs "$($edition.Dir)\profile.ps1"; Line = $psLine }
-    }
-    # Updates skip this, so a user who removed a line keeps it removed.
-    foreach ($hook in $hooks) {
-        if ($Update -or ((Test-Path $hook.File) -and (Get-Content $hook.File -Raw) -like '*sdkman-init*')) { continue }
-        New-Item -ItemType Directory -Force -Path (Split-Path $hook.File) | Out-Null
-        # Add-Content keeps the encoding of an existing profile, which 5.1 may have written as UTF-16. Bash needs LF.
-        if ($hook.File -like '*.bashrc') { [IO.File]::AppendAllText($hook.File, "`n$($hook.Line)`n") }
-        else { Add-Content -Path $hook.File -Value "`r`n$($hook.Line)" }
+    # Updates skip the profiles, so a user who removed the line keeps it removed.
+    if (-not $Update) {
+        # Profiles load the init scripts, which add auto env to PowerShell and `sdk use` and auto env to Git Bash.
+        $docs = [Environment]::GetFolderPath('MyDocuments')
+        $psLine = 'if (Test-Path "$env:SDKMAN_DIR\bin\sdkman-init.ps1") { . "$env:SDKMAN_DIR\bin\sdkman-init.ps1" }'
+        $hooks = @(@{ File = Join-Path $HOME '.bashrc'; Line = '[ -n "$SDKMAN_DIR" ] && [ -f "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh" ] && source "$(cygpath "$SDKMAN_DIR")/bin/sdkman-init.sh"' })
+        # A profile that the execution policy blocks prints an error in every new window, so skip those editions.
+        foreach ($edition in @(@{ Exe = 'powershell.exe'; Dir = 'WindowsPowerShell' }, @{ Exe = 'pwsh.exe'; Dir = 'PowerShell' })) {
+            if (-not (Get-Command $edition.Exe -ErrorAction SilentlyContinue)) { continue }
+            $policy = (& $edition.Exe -NoLogo -NoProfile -Command Get-ExecutionPolicy | Out-String).Trim()
+            if ($policy -in 'Restricted', 'AllSigned') { continue }
+            $hooks += @{ File = Join-Path $docs "$($edition.Dir)\profile.ps1"; Line = $psLine }
+        }
+        foreach ($hook in $hooks) {
+            if ((Test-Path $hook.File) -and (Get-Content $hook.File -Raw) -like '*sdkman-init*') { continue }
+            New-Item -ItemType Directory -Force -Path (Split-Path $hook.File) | Out-Null
+            # Add-Content keeps the encoding of an existing profile, which 5.1 may have written as UTF-16. Bash needs LF.
+            if ($hook.File -like '*.bashrc') { [IO.File]::AppendAllText($hook.File, "`n$($hook.Line)`n") }
+            else { Add-Content -Path $hook.File -Value "`r`n$($hook.Line)" }
+        }
     }
 
     if ($Update) {
