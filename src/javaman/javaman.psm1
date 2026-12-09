@@ -6,7 +6,9 @@ $script:Api = if ($env:SDKMAN_CANDIDATES_API) { $env:SDKMAN_CANDIDATES_API } els
 $script:Platform = if ($env:SDKMAN_PLATFORM) { $env:SDKMAN_PLATFORM } else { 'windowsx64' }
 $script:Root = if ($env:SDKMAN_DIR) { $env:SDKMAN_DIR } else { Join-Path $HOME '.sdkman' }
 $script:CandidatesDir = Join-Path $script:Root 'candidates'
+$script:Source = if ($env:JAVAMAN_SOURCE) { $env:JAVAMAN_SOURCE } else { 'https://raw.githubusercontent.com/Project516/javaman-win/master' }
 $script:Sep = [IO.Path]::DirectorySeparatorChar
+$script:Offline = 'Internet unreachable. This command needs the SDKMAN API.'
 
 function Write-Color([string]$Text, [ConsoleColor]$Color) { Write-Host $Text -ForegroundColor $Color }
 function Write-Red([string]$Text) { Write-Color $Text Red }
@@ -44,9 +46,11 @@ function Invoke-Native([string]$Name, [string[]]$Arguments) {
 }
 
 function Invoke-Api([string]$Path) {
-    $out = Invoke-Native curl @('--silent', '--fail', '--location', '--retry', '2', "$script:Api/$Path")
-    if ($LASTEXITCODE -ne 0) { throw "Could not reach $script:Api/$Path" }
-    ($out -join "`n").Trim()
+    $out = Invoke-Native curl @('--silent', '--fail', '--location', '--retry', '2', '--connect-timeout', '7', '--max-time', '20', "$script:Api/$Path")
+    $text = ($out -join "`n").Trim()
+    # A captive portal or proxy login page answers with HTML instead of the API's plain text.
+    if ($LASTEXITCODE -ne 0 -or $text -match '<html') { throw $script:Offline }
+    $text
 }
 
 function Get-Candidates {
@@ -203,8 +207,8 @@ function Read-YesNo([string]$Prompt) {
 function Resolve-Version([string]$Candidate, [string]$Version) {
     if (-not $Version) { $Version = Invoke-Api "candidates/default/$Candidate" }
     Assert-Version $Version
-    if ((Invoke-Api "candidates/validate/$Candidate/$Version/$script:Platform") -eq 'valid') { return $Version }
     if (Test-Installed $Candidate $Version) { return $Version }
+    if ((Invoke-Api "candidates/validate/$Candidate/$Version/$script:Platform") -eq 'valid') { return $Version }
     throw "$Candidate $Version is not available for $script:Platform. Run 'sdk list $Candidate' to see available versions."
 }
 
@@ -375,7 +379,26 @@ function Invoke-List([string]$Candidate) {
     Assert-Candidate $Candidate
     $installed = [uri]::EscapeDataString(@(Get-InstalledVersions $Candidate) -join ',')
     $current = [uri]::EscapeDataString("$(Get-CurrentVersion $Candidate)")
-    Invoke-Api "candidates/$Candidate/$script:Platform/versions/list?current=$current&installed=$installed"
+    try { Invoke-Api "candidates/$Candidate/$script:Platform/versions/list?current=$current&installed=$installed" }
+    catch {
+        if ($_.Exception.Message -ne $script:Offline) { throw }
+        Show-InstalledVersions $Candidate
+    }
+}
+
+function Show-InstalledVersions([string]$Candidate) {
+    $line = '-' * 80
+    $current = Get-CurrentVersion $Candidate
+    $versions = @(Get-InstalledVersions $Candidate)
+    Write-Host $line
+    Write-Yellow "Offline: only showing installed $Candidate versions"
+    Write-Host $line
+    foreach ($v in $versions) { if ($v -eq $current) { Write-Host " > $v" } else { Write-Host " * $v" } }
+    if ($versions.Count -eq 0) { Write-Yellow '   None installed!' }
+    Write-Host $line
+    Write-Host '* - installed'
+    Write-Host '> - currently in use'
+    Write-Host $line
 }
 
 function Invoke-Home([string]$Candidate, [string]$Version) {
@@ -437,7 +460,8 @@ function Invoke-Env([string]$Sub) {
         }
         'install' {
             foreach ($p in Read-Sdkmanrc $rc) { Invoke-Install $p.Candidate $p.Version -Default Keep }
-            Invoke-Env ''
+            # Through a shim, loading would change the global defaults, so the calling shell loads it instead.
+            if (-not $env:SDKMAN_SHIM) { Invoke-Env '' }
         }
         'clear' {
             if (-not $env:SDKMAN_ENV) { throw 'No environment currently set!' }
@@ -452,11 +476,13 @@ function Invoke-Env([string]$Sub) {
             Remove-Item env:SDKMAN_ENV
         }
         '' {
-            foreach ($p in Read-Sdkmanrc $rc) {
+            $pairs = @(Read-Sdkmanrc $rc)
+            # Set first, so leaving the folder restores candidates already switched if a later line fails.
+            $env:SDKMAN_ENV = $PWD.ProviderPath
+            foreach ($p in $pairs) {
                 if (-not (Test-Installed $p.Candidate $p.Version)) { throw "$($p.Candidate) $($p.Version) is not installed. Run 'sdk env install' to install it." }
                 Invoke-Use $p.Candidate $p.Version
             }
-            $env:SDKMAN_ENV = $PWD.ProviderPath
         }
         default { throw "Unknown env subcommand: $Sub" }
     }
@@ -481,6 +507,24 @@ function Invoke-Update {
     if (-not $added -and -not $removed) { Write-Green 'No new candidates found at this time.' }
 }
 
+function Invoke-Selfupdate {
+    $installer = Join-Path (Join-Path $script:Root 'tmp') 'install.ps1'
+    New-Item -ItemType Directory -Force -Path (Split-Path $installer) | Out-Null
+    Invoke-Native curl @('--silent', '--fail', '--location', '--connect-timeout', '7', '--max-time', '60', '--output', $installer, "$script:Source/install.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "Could not download $script:Source/install.ps1" }
+    try { & $installer -Update }
+    finally { Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-Config {
+    $file = Join-Path $script:Root (Join-Path 'etc' 'config')
+    # EDITOR may carry arguments, such as "code --wait".
+    if ($env:EDITOR -and $script:OnWindows) { & cmd.exe /d /c "$env:EDITOR `"$file`"" }
+    elseif ($env:EDITOR) { & sh -c "$env:EDITOR `"`$1`"" sh $file }
+    elseif ($script:OnWindows) { & notepad.exe $file }
+    else { & vi $file }
+}
+
 function Show-Help {
     Write-Host @'
 
@@ -496,11 +540,15 @@ Usage: sdk <command> [candidate] [version]
   env       or e    [init|install|clear]
   upgrade   or ug   [candidate]
   update
+  selfupdate
+  config
   flush
   version   or v
   help
 
-Settings: %SDKMAN_DIR%\etc\config (sdkman_auto_answer=true)
+Settings in %SDKMAN_DIR%\etc\config (open it with sdk config):
+  sdkman_auto_answer=true   skip prompts
+  sdkman_auto_env=true      apply .sdkmanrc on cd in PowerShell, Git Bash and MSYS2
 '@
 }
 
@@ -524,6 +572,8 @@ function sdk([string]$Command, [string]$A1, [string]$A2, [string]$A3) {
             'upgrade' { Invoke-Upgrade $A1 }
             'update' { Invoke-Update }
             'flush' { Invoke-Flush }
+            'selfupdate' { Invoke-Selfupdate }
+            'config' { Invoke-Config }
             'version' { Write-Yellow "javaman-win $($MyInvocation.MyCommand.Module.Version)" }
             { $_ -in '', 'help' } { Show-Help }
             default { Show-Help; throw "Invalid command: $Command" }

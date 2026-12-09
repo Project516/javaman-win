@@ -59,6 +59,12 @@ try {
     Import-Module (Join-Path $PSScriptRoot '../src/javaman/javaman.psd1') -Force
     sdk use maven 3.9.8
     Check ($LASTEXITCODE -eq 0 -and $env:MAVEN_HOME -eq (Join-Path $mavenDir '3.9.8')) 'sdk use works with no network and no candidate cache'
+    $out = sdk list maven 6>&1 | Out-String
+    Check ($out -match 'Offline: only showing installed maven versions' -and $out -match '> 3\.9\.8' -and $out -match '\* 3\.9\.9') 'offline sdk list shows installed versions'
+    $out = sdk install maven 3.9.9 6>&1 | Out-String
+    Check ($out -match 'already installed' -and $LASTEXITCODE -eq 0) 'offline install of an installed version needs no network'
+    $out = sdk install maven 3.9.7 6>&1 | Out-String
+    Check ($out -match 'Internet unreachable' -and $LASTEXITCODE -eq 1) 'offline install of a new version says the internet is unreachable'
     $env:SDKMAN_CANDIDATES_API = $savedApi
     Import-Module (Join-Path $PSScriptRoot '../src/javaman/javaman.psd1') -Force
     sdk use maven 3.9.9
@@ -81,6 +87,37 @@ try {
         Check ($env:MAVEN_HOME -eq (Join-Path $mavenDir 'current') -and -not $env:SDKMAN_ENV) 'sdk env clear restores the default'
     }
     finally { Pop-Location }
+
+    # Auto env hooks cd through LocationChangedAction, or prompt where that is missing, so the test calls prompt too.
+    Add-Content (Join-Path $env:SDKMAN_DIR 'etc/config') 'sdkman_auto_env=true'
+    $project = Join-Path $env:SDKMAN_DIR 'project'
+    New-Item -ItemType Directory -Path (Join-Path $project 'sub') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $project '.sdkmanrc'), "maven=3.9.8`n")
+    $initDir = Join-Path $env:SDKMAN_DIR 'bin'
+    New-Item -ItemType Directory -Force -Path $initDir, (Join-Path $env:SDKMAN_DIR 'src/javaman') | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot '../bin/sdkman-init.ps1') $initDir
+    Copy-Item (Join-Path $PSScriptRoot '../src/javaman/*') (Join-Path $env:SDKMAN_DIR 'src/javaman')
+    . (Join-Path $initDir 'sdkman-init.ps1')
+    Push-Location $project
+    try {
+        prompt | Out-Null
+        Check ($env:MAVEN_HOME -eq (Join-Path $mavenDir '3.9.8') -and $env:SDKMAN_ENV -eq $project) 'auto env applies .sdkmanrc on entering the folder'
+        Set-Location sub
+        prompt | Out-Null
+        Check ($env:MAVEN_HOME -eq (Join-Path $mavenDir '3.9.8')) 'auto env keeps the environment in a subfolder'
+        $global:LASTEXITCODE = 7
+        Set-Location $mavenDir
+        prompt | Out-Null
+        Check ($env:MAVEN_HOME -eq (Join-Path $mavenDir 'current') -and -not $env:SDKMAN_ENV -and $global:LASTEXITCODE -eq 7) 'auto env restores the default on leaving and keeps the exit code'
+    }
+    finally {
+        Pop-Location
+        $hooks = $ExecutionContext.SessionState.InvokeCommand
+        if ($hooks.PSObject.Properties['LocationChangedAction']) { $hooks.LocationChangedAction = $null }
+        if (Test-Path variable:global:SdkmanPrompt) { Set-Item function:global:prompt $global:SdkmanPrompt }
+        Remove-Item function:global:SdkmanAutoEnv -ErrorAction SilentlyContinue
+        Remove-Variable SdkmanPrompt, SdkmanModule, SdkmanOldPwd -Scope Global -ErrorAction SilentlyContinue
+    }
 
     if ($onWindows) {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
