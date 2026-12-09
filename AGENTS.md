@@ -19,13 +19,14 @@ javaman-win is a native Windows port of SDKMAN. It is a PowerShell module that t
 ## Layout
 
 - `src/javaman/` is the module. Every command is an `Invoke-*` function, and `sdk` dispatches to them.
-- `bin/` holds the shims that `install.ps1` copies to `%SDKMAN_DIR%\bin`: `sdk.ps1` (PowerShell, in-process), `sdk.cmd` (cmd), `sdk` (Git Bash and MSYS2), and `sdkman-init.sh` (MSYS2 PATH setup).
+- `bin/` holds the shims that `install.ps1` copies to `%SDKMAN_DIR%\bin`: `sdk.ps1` (PowerShell, in-process), `sdk.cmd` (cmd), `sdk` (Git Bash and MSYS2). The profiles load `sdkman-init.ps1` (PowerShell auto env through `LocationChangedAction`, or a `prompt` wrapper in 5.1, which lacks it) and `sdkman-init.sh` (bash PATH setup, in-shell `sdk use` and `sdk env`, and auto env through `PROMPT_COMMAND`).
+- `install.ps1` is also the updater: `sdk selfupdate` downloads it and runs it with `-Update`. It writes only files that changed. `JAVAMAN_SOURCE` overrides the download base URL, for example `file:///C:/src/javaman-win` to test an update from a clone.
 - `UPSTREAM` records the upstream commits this port was last compared against.
 
 ## Verifying
 
-- `pwsh -File tests/smoke.ps1` runs install, use, default, env and uninstall against the live API in a temp `SDKMAN_DIR`. On Linux, put `bsdtar` on `PATH` as `tar` first, because GNU tar cannot read zip files.
-- Registry, junction and shim behavior can only be checked on Windows. Run the smoke test there in both `powershell` and `pwsh`, and run `sdk` once from cmd and Git Bash.
+- `pwsh -File tests/smoke.ps1` runs install, use, default, env, auto env, offline mode and uninstall against the live API in a temp `SDKMAN_DIR`. On Linux, put `bsdtar` on `PATH` as `tar` first, because GNU tar cannot read zip files.
+- Registry, junction and shim behavior can only be checked on Windows. Run the smoke test there in both `powershell` and `pwsh`, run `sdk` once from cmd and Git Bash, and run `sdk selfupdate` with `JAVAMAN_SOURCE` pointing at the clone. `bin/sdkman-init.sh` also runs in bash on Linux, where it skips `cygpath`.
 - `tools/upstream-check.sh` lists upstream CLI commits since `UPSTREAM` and any Windows post-install hook that does more than extract an archive. Review the output, port what matters, then update `UPSTREAM`.
 
 ## Pull requests
