@@ -15,11 +15,12 @@ javaman-win is a native Windows port of SDKMAN. It is a PowerShell module that t
 3. **Breaking the user PATH.** Read and write `HKCU\Environment\Path` raw, as `REG_EXPAND_SZ`. `[Environment]::SetEnvironmentVariable('Path', ..., 'User')` expands `%VARS%` and writes `REG_SZ`.
 4. **PowerShell 5.1 syntax.** No `??`, ternaries, `&&` or `$IsWindows`. Keep `.ps1` and `.psm1` files ASCII, because 5.1 reads BOM-less files as ANSI.
 5. **Line endings.** `bin/sdk` and `*.sh` must stay LF and `*.cmd` CRLF. `.gitattributes` enforces it.
+6. **Replacing a running batch file.** cmd reads a batch file by byte offset while it runs, and `sdk selfupdate` can replace it. Keep `bin/sdk.cmd` under 123 bytes, where the v0.1.0 shim resumes, and put nothing after the PowerShell line in `src/javaman/sdk.cmd`.
 
 ## Layout
 
 - `src/javaman/` is the module. Every command is an `Invoke-*` function, and `sdk` dispatches to them.
-- `bin/` holds the shims that `install.ps1` copies to `%SDKMAN_DIR%\bin`: `sdk.ps1` (PowerShell, in-process), `sdk.cmd` (cmd), `sdk` (Git Bash and MSYS2). The profiles load `sdkman-init.ps1` (PowerShell auto env through `LocationChangedAction`, or a `prompt` wrapper in 5.1, which lacks it) and `sdkman-init.sh` (bash PATH setup, in-shell `sdk use` and `sdk env`, and auto env through `PROMPT_COMMAND`).
+- `bin/` holds the shims that `install.ps1` copies to `%SDKMAN_DIR%\bin`: `sdk.ps1` (PowerShell, in-process), `sdk.cmd` (cmd), `sdk` (Git Bash and MSYS2). `bin/sdk.cmd` only starts `src/javaman/sdk.cmd`, which runs `sdk.ps1` and then the batch file it writes to `SDKMAN_ENV_FILE`, so `sdk use` changes the cmd window. The profiles load `sdkman-init.ps1` (PowerShell auto env through `LocationChangedAction`, or a `prompt` wrapper in 5.1, which lacks it) and `sdkman-init.sh` (bash PATH setup, in-shell `sdk use` and `sdk env`, and auto env through `PROMPT_COMMAND`).
 - `install.ps1` is also the updater: `sdk selfupdate` downloads it and runs it with `-Update`. It writes only files that changed. `JAVAMAN_SOURCE` overrides the download base URL, for example `file:///C:/src/javaman-win` to test an update from a clone.
 - `UPSTREAM` records the upstream commits this port was last compared against.
 

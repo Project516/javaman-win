@@ -18,13 +18,13 @@ param([switch]$Update)
     $source = if ($env:JAVAMAN_SOURCE) { $env:JAVAMAN_SOURCE } else { 'https://raw.githubusercontent.com/Project516/javaman-win/master' }
     $sdkmanDir = if ($env:SDKMAN_DIR) { $env:SDKMAN_DIR } else { Join-Path $HOME '.sdkman' }
     $fresh = -not (Test-Path (Join-Path $sdkmanDir 'bin\sdk.ps1'))
-    $files = 'bin\sdk', 'bin\sdk.cmd', 'bin\sdk.ps1', 'bin\sdkman-init.ps1', 'bin\sdkman-init.sh', 'src\javaman\javaman.psd1', 'src\javaman\javaman.psm1'
+    $files = 'src\javaman\sdk.cmd', 'bin\sdk', 'bin\sdk.cmd', 'bin\sdk.ps1', 'bin\sdkman-init.ps1', 'bin\sdkman-init.sh', 'src\javaman\javaman.psd1', 'src\javaman\javaman.psm1'
 
     foreach ($dir in 'bin', 'src\javaman', 'candidates', 'tmp', 'var', 'etc') {
         New-Item -ItemType Directory -Force -Path (Join-Path $sdkmanDir $dir) | Out-Null
     }
 
-    # Write only files that changed, so selfupdate never rewrites sdk.cmd while cmd.exe is reading it.
+    # Write only files that changed, so an update leaves the rest alone.
     $changed = @()
     foreach ($file in $files) {
         $dest = Join-Path $sdkmanDir $file

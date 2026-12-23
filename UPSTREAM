@@ -1,3 +1,3 @@
 # Upstream commits this port was last compared against. Update after reviewing tools/upstream-check.sh output.
-sdkman-cli 5350348a56b6c7105d8ced5264f56a58323df339 src/main/bash
-sdkman-cli-native 41820940985d3abf24c6bd8f4a8d1937b2bda5b2 src
+sdkman-cli d8d9332be7ef63227d6d14c5a8f963859819c08d src/main/bash
+sdkman-cli-native 5197f0bdf959975452c5849a53db3af8be4c957d src

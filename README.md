@@ -53,7 +53,8 @@ The default version of each candidate is a directory junction, for example `%USE
 
 * PowerShell, cmd, Git Bash, Windows Terminal, the VS Code terminal and IDEs all get the default version.
 * `sdk default` moves the junction, so terminals that are already open switch too.
-* `sdk use` and `sdk env` change only the current session in PowerShell, Git Bash and MSYS2. In cmd they set the default instead, because a command cannot change the environment of the cmd window that started it. cmd also has no automatic `.sdkmanrc` switching.
+* `sdk use` and `sdk env` change only the current session. cmd has no automatic `.sdkmanrc` switching, so run `sdk env` there yourself.
+* The first install of a candidate works right away in the terminal that ran it. Other terminals that are already open need a restart.
 
 Windows puts the system `PATH` before the user `PATH`. If another JDK is on the system `PATH`, for example Oracle's `javapath`, new terminals run that `java` first. `sdk` prints a warning when it finds one. Remove that entry from the system `PATH` (this needs admin rights). `JAVA_HOME` points at the SDKMAN version either way.
 
