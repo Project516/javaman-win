@@ -16,6 +16,13 @@ cd / && sdkman_auto_env
 mvn -v | grep 'Apache Maven 3.9.9'
 sdk use maven 3.9.8
 mvn -v | grep 'Apache Maven 3.9.8'
+# A first install works in the shell that ran it, keeps the version picked with sdk use, and saves a Windows path.
+sdk install jbang
+type -p jbang | grep '/candidates/jbang/current/bin/jbang'
+mvn -v | grep 'Apache Maven 3.9.8'
+sdk current maven | grep 'Using maven version 3.9.8'
+saved_home="$(powershell -NoProfile -c '[Environment]::GetEnvironmentVariable("JBANG_HOME", "User")' | tr -d '\r')"
+[ "$saved_home" = "$(cygpath -w "$SDKMAN_DIR")\\candidates\\jbang\\current" ]
 # A version that is not installed yet, so sdk env install has to download it.
 printf 'maven=3.9.7\n' >/tmp/proj/.sdkmanrc
 # Not in a pipe: a pipe would run the shell function in a subshell and drop its PATH change.

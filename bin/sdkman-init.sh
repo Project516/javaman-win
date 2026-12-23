@@ -5,11 +5,6 @@ __sdkman_unix() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; e
 __sdkman_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
 
 SDKMAN_DIR="$(__sdkman_unix "${SDKMAN_DIR:-$USERPROFILE/.sdkman}")"
-for d in "$SDKMAN_DIR"/candidates/*/current; do
-	[ -d "$d" ] || continue
-	[ -d "$d/bin" ] && d="$d/bin"
-	case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH" ;; esac
-done
 case ":$PATH:" in *":$SDKMAN_DIR/bin:"*) ;; *) PATH="$SDKMAN_DIR/bin:$PATH" ;; esac
 export PATH
 
@@ -31,6 +26,17 @@ __sdkman_use() {
 	PATH="$bin:${PATH%:}"
 	export PATH "$(printf '%s' "$candidate" | tr '[:lower:]' '[:upper:]')_HOME=$(__sdkman_win "$dir")"
 }
+
+# Puts the default of each candidate that this shell does not use yet on PATH.
+__sdkman_add_defaults() {
+	local dir candidate
+	for dir in "$SDKMAN_DIR"/candidates/*/current; do
+		[ -d "$dir" ] || continue
+		candidate="${dir%/current}"
+		case ":$PATH" in *":$candidate/"*) ;; *) __sdkman_use "${candidate##*/}" current ;; esac
+	done
+}
+__sdkman_add_defaults
 
 __sdkman_each_rc() {
 	local line
@@ -71,7 +77,7 @@ sdk() {
 	case "$1" in
 	use | u) __sdkman_use "$2" "$3" && echo "Using $2 version $3 in this shell." ;;
 	env | e) shift; __sdkman_env "$@" ;;
-	*) command sdk "$@" ;;
+	*) command sdk "$@" && __sdkman_add_defaults ;;
 	esac
 }
 

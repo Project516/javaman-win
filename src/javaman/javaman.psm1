@@ -341,7 +341,7 @@ function Invoke-Use([string]$Candidate, [string]$Version) {
     Assert-Installed $Candidate $Version
     if ($env:SDKMAN_SHIM) {
         # A child process cannot change its parent shell's environment.
-        Write-Yellow "sdk use only switches PowerShell sessions. Changing the default instead, which applies to all terminals."
+        Write-Yellow "This shell has not loaded sdkman-init.sh, so sdk use cannot switch it. Changing the default instead, which applies to all terminals."
         Invoke-Default $Candidate $Version
         return
     }
